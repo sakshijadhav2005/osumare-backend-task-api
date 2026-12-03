@@ -5,7 +5,10 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
-    "dev": "nodemon --exec \"node --env-file-if-exists=.env src/server.js\""
+    "dev": "nodemon --exec \"node --env-file-if-exists=.env src/server.js\"",
+    "client:install": "npm install --prefix client",
+    "client:dev": "npm run dev --prefix client",
+    "client:build": "npm run build --prefix client"
   },
   "keywords": [],
   "type": "commonjs",

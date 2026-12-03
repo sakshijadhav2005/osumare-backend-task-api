@@ -1,6 +1,3 @@
-// Validation middleware: runs before the controller and stops bad
-// requests early with a 400, so controllers only see clean data.
-
 const TITLE_MAX = 100;
 const DESCRIPTION_MAX = 500;
 
@@ -12,7 +9,10 @@ function badRequest(res, details) {
   });
 }
 
-// :id must be a positive whole number, e.g. /tasks/3 (not /tasks/abc or /tasks/1.5)
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function validateId(req, res, next) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) {
@@ -23,7 +23,6 @@ function validateId(req, res, next) {
   next();
 }
 
-// Checks one required text field and returns an error message, or null if valid
 function checkText(value, name, max) {
   if (value === undefined || value === null) return `${name} is required`;
   if (typeof value !== 'string') return `${name} must be a string`;
@@ -32,12 +31,10 @@ function checkText(value, name, max) {
   return null;
 }
 
-// Body for POST and PUT: title and description required, completed optional
 function validateTask(req, res, next) {
   const body = req.body;
 
-  // No body, or the body is not a JSON object (e.g. an array or a plain string)
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+  if (!isObject(body)) {
     return badRequest(res, [
       { field: 'body', message: 'Request body must be a JSON object' },
     ]);
@@ -55,14 +52,12 @@ function validateTask(req, res, next) {
     errors.push({ field: 'completed', message: 'completed must be true or false' });
   }
 
-  // Report every problem at once, not just the first one
   if (errors.length > 0) return badRequest(res, errors);
 
-  // Keep only the fields we know about, with spaces trimmed
   req.body = {
     title: body.title.trim(),
     description: body.description.trim(),
-    completed: body.completed ?? false,
+    completed: body.completed === true,
   };
   next();
 }
@@ -70,9 +65,6 @@ function validateTask(req, res, next) {
 const SORT_FIELDS = ['id', 'title', 'createdAt', 'updatedAt'];
 const MAX_LIMIT = 100;
 
-// Query string for GET /tasks, e.g.
-// /tasks?page=2&limit=5&completed=true&search=milk&sort=title&order=desc
-// The checked values go to req.listOptions (req.query is read-only in Express 5).
 function validateListQuery(req, res, next) {
   const { page = '1', limit = '10', completed, search, sort = 'id', order = 'asc' } = req.query;
   const errors = [];
@@ -105,11 +97,21 @@ function validateListQuery(req, res, next) {
 
   if (errors.length > 0) return badRequest(res, errors);
 
+  let completedValue;
+  if (completed !== undefined) {
+    completedValue = completed === 'true';
+  }
+
+  let searchValue;
+  if (search) {
+    searchValue = search.trim();
+  }
+
   req.listOptions = {
     page: pageNum,
     limit: limitNum,
-    completed: completed === undefined ? undefined : completed === 'true',
-    search: search ? search.trim() : undefined,
+    completed: completedValue,
+    search: searchValue,
     sort,
     order,
   };
@@ -117,13 +119,23 @@ function validateListQuery(req, res, next) {
 }
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
-const PASSWORD_MIN = 6;
-const PASSWORD_MAX = 72; // bcrypt only uses the first 72 bytes
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 72;
 
-// Body for /auth/register and /auth/login
+function passwordProblems(password) {
+  const problems = [];
+  if (password.length < PASSWORD_MIN) problems.push(`at least ${PASSWORD_MIN} characters`);
+  if (password.length > PASSWORD_MAX) problems.push(`at most ${PASSWORD_MAX} characters`);
+  if (!/[A-Z]/.test(password)) problems.push('an uppercase letter');
+  if (!/[a-z]/.test(password)) problems.push('a lowercase letter');
+  if (!/[0-9]/.test(password)) problems.push('a number');
+  if (!/[^A-Za-z0-9]/.test(password)) problems.push('a special character');
+  return problems;
+}
+
 function validateCredentials(req, res, next) {
   const body = req.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+  if (!isObject(body)) {
     return badRequest(res, [
       { field: 'body', message: 'Request body must be a JSON object' },
     ]);
@@ -139,15 +151,13 @@ function validateCredentials(req, res, next) {
     });
   }
 
-  if (
-    typeof password !== 'string' ||
-    password.length < PASSWORD_MIN ||
-    password.length > PASSWORD_MAX
-  ) {
-    errors.push({
-      field: 'password',
-      message: `password must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters`,
-    });
+  if (typeof password !== 'string') {
+    errors.push({ field: 'password', message: 'password is required' });
+  } else {
+    const problems = passwordProblems(password);
+    if (problems.length > 0) {
+      errors.push({ field: 'password', message: `password needs ${problems.join(', ')}` });
+    }
   }
 
   if (errors.length > 0) return badRequest(res, errors);
@@ -156,4 +166,34 @@ function validateCredentials(req, res, next) {
   next();
 }
 
-module.exports = { validateId, validateTask, validateListQuery, validateCredentials };
+function validateLogin(req, res, next) {
+  const body = req.body;
+  if (!isObject(body)) {
+    return badRequest(res, [
+      { field: 'body', message: 'Request body must be a JSON object' },
+    ]);
+  }
+
+  const { username, password } = body;
+  const errors = [];
+
+  if (typeof username !== 'string' || username.trim() === '') {
+    errors.push({ field: 'username', message: 'username is required' });
+  }
+  if (typeof password !== 'string' || password === '') {
+    errors.push({ field: 'password', message: 'password is required' });
+  }
+
+  if (errors.length > 0) return badRequest(res, errors);
+
+  req.body = { username: username.trim(), password };
+  next();
+}
+
+module.exports = {
+  validateId,
+  validateTask,
+  validateListQuery,
+  validateCredentials,
+  validateLogin,
+};

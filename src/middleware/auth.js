@@ -2,18 +2,15 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const tasks = require('../store/taskStore');
 
-function unauthorized(res, message) {
-  return res.status(401).json({ error: 'Unauthorized', message });
-}
-
-// Authentication: "who are you?"
-// Expects the header  Authorization: Bearer <token>
 function authenticate(req, res, next) {
   const header = req.headers.authorization || '';
-  const [scheme, token] = header.split(' ');
+  const token = header.slice(7);
 
-  if (scheme !== 'Bearer' || !token) {
-    return unauthorized(res, 'Missing token. Send header: Authorization: Bearer <token>');
+  if (!header.startsWith('Bearer ') || !token) {
+    return res.status(401).json({
+      error: 'Unauthorized',
+      message: 'Missing token. Send header: Authorization: Bearer <token>',
+    });
   }
 
   try {
@@ -21,15 +18,15 @@ function authenticate(req, res, next) {
     req.user = { id: payload.sub, username: payload.username, role: payload.role };
     next();
   } catch (err) {
-    const message = err.name === 'TokenExpiredError' ? 'Token has expired' : 'Invalid token';
-    return unauthorized(res, message);
+    let message = 'Invalid token';
+    if (err.name === 'TokenExpiredError') {
+      message = 'Token has expired';
+    }
+    return res.status(401).json({ error: 'Unauthorized', message });
   }
 }
 
-// Authorization: "are you allowed to change THIS task?"
-// Only the user who created the task, or an admin, may update/delete it.
-// Must run after authenticate and validateId.
-function canModifyTask(req, res, next) {
+function canAccessTask(req, res, next) {
   const task = tasks.getById(Number(req.params.id));
 
   if (!task) {
@@ -45,10 +42,11 @@ function canModifyTask(req, res, next) {
   if (!isOwner && !isAdmin) {
     return res.status(403).json({
       error: 'Forbidden',
-      message: 'You can only modify your own tasks',
+      message: 'You can only access your own tasks',
     });
   }
+
   next();
 }
 
-module.exports = { authenticate, canModifyTask };
+module.exports = { authenticate, canAccessTask };

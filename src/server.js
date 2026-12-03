@@ -3,7 +3,6 @@ const config = require('./config');
 const users = require('./store/userStore');
 
 async function start() {
-  // Create the admin account (users live in memory, so this runs on every start)
   await users.create({
     username: config.adminUsername,
     password: config.adminPassword,
