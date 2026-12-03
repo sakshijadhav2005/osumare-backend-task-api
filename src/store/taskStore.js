@@ -14,13 +14,15 @@ function getById(id) {
   return tasks.get(id); // undefined if not found
 }
 
-function create({ title, description, completed = false }) {
+// ownerId = id of the user who created the task (used for authorization)
+function create({ title, description, completed = false }, ownerId) {
   const now = new Date().toISOString();
   const task = {
     id: nextId++,
     title,
     description,
     completed,
+    ownerId,
     createdAt: now,
     updatedAt: now,
   };
@@ -28,7 +30,7 @@ function create({ title, description, completed = false }) {
   return task;
 }
 
-// PUT replaces the editable fields; id and createdAt never change
+// PUT replaces the editable fields; id, ownerId and createdAt never change
 function update(id, { title, description, completed = false }) {
   const existing = tasks.get(id);
   if (!existing) return undefined;

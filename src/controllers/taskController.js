@@ -1,4 +1,5 @@
 const store = require('../store/taskStore');
+const { filterTasks, sortTasks, paginate } = require('../utils/taskQuery');
 
 // Same 404 body everywhere a task id is not found
 function sendTaskNotFound(res, id) {
@@ -8,10 +9,15 @@ function sendTaskNotFound(res, id) {
   });
 }
 
-// GET /tasks
+// GET /tasks  (supports ?page, limit, completed, search, sort, order)
 function getTasks(req, res) {
-  const tasks = store.getAll();
-  res.status(200).json({ total: tasks.length, data: tasks });
+  const { page, limit, completed, search, sort, order } = req.listOptions;
+
+  const filtered = filterTasks(store.getAll(), { completed, search });
+  const sorted = sortTasks(filtered, sort, order);
+  const result = paginate(sorted, page, limit);
+
+  res.status(200).json(result);
 }
 
 // GET /tasks/:id
@@ -23,10 +29,10 @@ function getTask(req, res) {
   res.status(200).json({ data: task });
 }
 
-// POST /tasks
+// POST /tasks  (logged-in users; the task belongs to whoever created it)
 function createTask(req, res) {
   const { title, description, completed } = req.body;
-  const task = store.create({ title, description, completed });
+  const task = store.create({ title, description, completed }, req.user.id);
 
   res.status(201).json({ message: 'Task created', data: task });
 }

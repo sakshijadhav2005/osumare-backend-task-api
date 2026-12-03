@@ -1,5 +1,6 @@
 const express = require('express');
 const taskRoutes = require('./routes/tasks');
+const authRoutes = require('./routes/auth');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -13,6 +14,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', uptime: process.uptime() });
 });
 
+app.use('/auth', authRoutes);
 app.use('/tasks', taskRoutes);
 
 // These two must stay last: unknown routes first, then the error handler
